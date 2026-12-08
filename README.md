@@ -16,30 +16,60 @@
 
 ## Сборка
 
-Проект собирается в CLion средствами CMake.
 
-Для сборки на необходимы Visual Studio 2022 с компонентом MSVC и CryptoPro SDK. Для запуска готового `.exe` необходим установленный и настроенный CryptoPro CSP.
 
-Добавление Cmake в PATH текущего окна
+Для сборки на необходимы Visual Studio 2022 с компонентом MSVC или MinGW и CryptoPro SDK. Для запуска готового `.exe` необходим установленный и настроенный CryptoPro CSP.
+
+Установка Cmake и автоматическое добавление в PATH.
 ```powershell
-$env:Path += ";C:\Program Files\JetBrains\CLion 2026.1.2\bin\cmake\win\x64\bin"
+winget install --id Kitware.CMake -e
+```
+Для добавления Cmake в PATH необходимо закрыть терминал и заново его открыть.
+
+
+
+Выполните поиск в PowerShell из корневой папки проекта:
+```powershell
+Get-Command gcc, mingw32-make -ErrorAction SilentlyContinue |
+    Select-Object Name, Source
+
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+if (Test-Path $vswhere) {
+    & $vswhere -latest -products '*' -version '[17.0,18.0)' `
+        -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+        -property installationPath
+}
 ```
 
-Конфигурация и сборка
+Если найдена Visual Studio 2022 с компонентами C++ (MSVC)
 ```powershell
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64
-cmake --build build --config Release
+if (Test-Path .\build-msvc) { Remove-Item -Recurse -Force .\build-msvc }
+cmake -S . -B build-msvc -G "Visual Studio 17 2022" -A x64
+cmake --build build-msvc --config Release --parallel
+```
+
+Если найдены и GCC, и mingw32-make (MinGW)
+```powershell
+if (Test-Path .\build-mingw) { Remove-Item -Recurse -Force .\build-mingw }
+$gcc = (Get-Command gcc -ErrorAction Stop).Source
+cmake -S . -B build-mingw -G "MinGW Makefiles" "-DCMAKE_C_COMPILER=$gcc" -DCMAKE_BUILD_TYPE=Release
+cmake --build build-mingw --parallel
 ```
 
 ## Запуск
 
-После сборки исполняемый файл будет находиться в build\Release\Test_task.exe.
+Для MSVC
 ```powershell
-cd build\Release
+Set-Location .\build-msvc\Release
+.\Test_task.exe
+```
+Для MinGW
+```powershell
+Set-Location .\build-mingw
 .\Test_task.exe
 ```
 
-Программа определяет собственный каталог по расположению `.exe`. Обрабатываются файлы, находящиеся рядом с исполняемым файлом.
+Программа определяет собственный каталог по расположению `.exe`. Обрабатываются файлы, находящиеся рядом с исполняемым файлом. Папки пропускаются.
 
 ## Исследование производительности 
 

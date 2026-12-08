@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <errno.h>
 #include <windows.h>
 #include <wincrypt.h>
 #include <WinCryptEx.h>
@@ -36,11 +37,10 @@ void FreeAll(HANDLE hFind, HCRYPTPROV hCryptProv, res** Data, FILE* File, HCRYPT
 
 
 int FileWork(WIN32_FIND_DATA* FindFileData, HANDLE hFind, HCRYPTPROV hCryptProv,
-    HCRYPTHASH hHash, char* path, const char* directory, res** Data, int* size_Data, DWORD *ERR) {
+    HCRYPTHASH hHash, char* path, const char* directory, int* capasity_Data, res** Data, int* size_Data, DWORD *ERR) {
 
-    int capasity_Data = 8;
     int size_data = 0;
-    char buff[256];
+    char buff[1024];
     int bytes_read;
 
     char* Pointer = strrchr(directory, '*');
@@ -74,7 +74,7 @@ int FileWork(WIN32_FIND_DATA* FindFileData, HANDLE hFind, HCRYPTPROV hCryptProv,
             return 1;
         }
 
-        while ((bytes_read = fread(buff, 1, 256, File)) > 0) {
+        while ((bytes_read = fread(buff, 1, 1024, File)) > 0) {
             if (!CryptHashData(hHash, buff, bytes_read, 0)) {
                 *ERR = GetLastError();
                 char message[MAX_PATH];
@@ -83,6 +83,12 @@ int FileWork(WIN32_FIND_DATA* FindFileData, HANDLE hFind, HCRYPTPROV hCryptProv,
                 FreeAll(hFind, hCryptProv, Data, File, hHash);
                 return 1;
             }
+        }
+
+        if (ferror(File)) {
+            fprintf(stderr, "Error reading file %s: %s\n",
+                    FindFileData->cFileName, strerror(errno));
+            continue;
         }
 
         BYTE hash[32];
@@ -96,15 +102,15 @@ int FileWork(WIN32_FIND_DATA* FindFileData, HANDLE hFind, HCRYPTPROV hCryptProv,
         }
 
 
-        if ((size_data) == capasity_Data) {
-            res* tmp = (res*)realloc(*Data, sizeof(res) * capasity_Data * 2);
+        if ((size_data) == *capasity_Data) {
+            res* tmp = (res*)realloc(*Data, sizeof(res) * (*capasity_Data) * 2);
             if (tmp == NULL) {
                 FreeAll(hFind, hCryptProv, Data, File, hHash);
                 printf("Error reallocating memory\n");
                 return 1;
             }
             *Data = tmp;
-            capasity_Data *= 2;
+            (*capasity_Data) *= 2;
         }
 
         strcpy_s((*Data)[(size_data)].name, MAX_PATH, FindFileData->cFileName);
@@ -145,7 +151,6 @@ int FindDirectory(char* directory) {
 }
 
 int main() {
-
     SetConsoleOutputCP(GetACP());
 
     WIN32_FIND_DATA FindFileData;
@@ -167,10 +172,10 @@ int main() {
         slash[0] = '\0';
     }
 
-
     int size_Data = 0;
-    int capasity_Data = 8;
-    res* Data = (res*)malloc(sizeof(res) * 8);
+    int cap = 8;
+    int* capasity_Data = &cap;
+    res* Data = (res*)malloc(sizeof(res) * (*capasity_Data));
     if (Data == NULL) {
         fprintf(stderr, "Error allocating memory\n");
         return 1;
@@ -195,23 +200,7 @@ int main() {
         return 1;
     }
 
-
-
-    LARGE_INTEGER frequency, start, end;
-    QueryPerformanceFrequency(&frequency);
-    QueryPerformanceCounter(&start);
-
-    FileWork(&FindFileData, hFind, hCryptProv, hHash, path, directory, &Data, &size_Data, &ERR);
-
-    QueryPerformanceCounter(&end);
-
-    double elapsed = (double)(end.QuadPart - start.QuadPart)
-                     / frequency.QuadPart;
-
-    fprintf(stderr, "Execution time: %.6f seconds\n", elapsed);
-    fprintf(stderr, "Execution time: %.3f milliseconds\n",
-            elapsed * 1000.0);
-
+    FileWork(&FindFileData, hFind, hCryptProv, hHash, path, directory, capasity_Data, &Data, &size_Data, &ERR);
 
     ERR = GetLastError();
     if (ERR != ERROR_NO_MORE_FILES) {
@@ -219,9 +208,7 @@ int main() {
         return 1;
     }
 
-
     qsort(Data, size_Data, sizeof(res), Compare);
-
 
     for (int i = 0; i < size_Data; i++) {
         printf("%s\n", Data[i].name);
@@ -233,7 +220,6 @@ int main() {
     }
 
     printf("\n\n");
-
     printf("End files\n");
     FreeAll(hFind, hCryptProv, &Data, File, hHash);
 

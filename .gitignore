@@ -1,4 +1,6 @@
 build/
+build-msvc/
+build-mingw/
 cmake-build-*/
 .idea/
 .vs/

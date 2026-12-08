@@ -9,7 +9,7 @@ find_path(CRYPTOPRO_INCLUDE_DIR NAMES WinCryptEx.h HINTS
         "C:/Program Files/Crypto Pro/SDK/include/cpcsp")
 
 if(NOT CRYPTOPRO_INCLUDE_DIR)
-    message(FATAL_ERROR "CryptoPro SDK not found. Specify CRYPTOPRO_INCLUDE_DIR.")
+    message(FATAL_ERROR "CryptoPro SDK not found.")
 endif()
 
 add_executable(Test_task main.c)
